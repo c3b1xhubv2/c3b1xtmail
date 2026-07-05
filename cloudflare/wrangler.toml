@@ -1,0 +1,11 @@
+name = "ghostbox-email"
+main = "email-worker.js"
+compatibility_date = "2024-09-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+WEBHOOK_URL = "https://c3b1xtmail.vercel.app/api/inbound"
+WEBHOOK_SECRET = "617ee4be970aff26be48f538a8007979d6dd38dd50cd8b85"
+
+[observability.logs]
+enabled = true
