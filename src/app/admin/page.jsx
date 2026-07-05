@@ -203,9 +203,11 @@ function InboxTab() {
 function DomainsTab({ flash }) {
   const [list, setList] = useState(null);
   const [val, setVal] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [busy, setBusy] = useState(""); // domain currently being worked on
 
   const load = useCallback(async () => {
-    const r = await fetch("/api/domains", { cache: "no-store" });
+    const r = await fetch("/api/domains?detail=1", { cache: "no-store" });
     setList((await r.json()).domains || []);
   }, []);
   useEffect(() => {
@@ -213,17 +215,62 @@ function DomainsTab({ flash }) {
   }, [load]);
 
   const add = async () => {
-    const r = await fetch("/api/domains", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ domain: val }),
-    });
-    if (r.ok) {
-      setVal("");
-      flash("Domain ditambahkan");
+    if (!val.trim()) return;
+    setAdding(true);
+    try {
+      const r = await fetch("/api/domains", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ domain: val, autoConfigure: true }),
+      });
+      const data = await r.json();
+      if (r.ok) {
+        setVal("");
+        flash(data.verified ? "Domain aktif ✓" : "Ditambahkan — menunggu MX");
+        load();
+      } else {
+        flash(data.error || "Gagal menambah");
+      }
+    } finally {
+      setAdding(false);
+    }
+  };
+
+  const configure = async (d) => {
+    setBusy(d);
+    try {
+      const r = await fetch("/api/domains/configure", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ domain: d }),
+      });
+      const data = await r.json();
+      if (!r.ok) {
+        flash(data.error || "Gagal");
+      } else if (data.verified) {
+        flash(data.cf?.configured ? "Cloudflare aktif ✓" : "Terverifikasi ✓");
+      } else {
+        flash(cfReason(data));
+      }
       load();
-    } else {
-      flash((await r.json()).error || "Gagal menambah");
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const checkMx = async (d) => {
+    setBusy(d);
+    try {
+      const r = await fetch("/api/domains/verify", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ domain: d }),
+      });
+      const data = await r.json();
+      flash(data.verified ? "MX valid ✓" : "MX belum mengarah ke kita");
+      load();
+    } finally {
+      setBusy("");
     }
   };
 
@@ -235,10 +282,16 @@ function DomainsTab({ flash }) {
 
   return (
     <div>
-      <div className="mb-4 rounded-2xl border border-signal/30 bg-signal/10 p-4 text-xs text-signal">
-        Catatan: menambah domain di sini hanya menampilkannya di pemilih alamat.
-        Agar email benar-benar masuk, domain itu wajib diaktifkan di Cloudflare
-        Email Routing (catch-all → worker).
+      <div className="mb-4 rounded-2xl border border-indigo/30 bg-indigo/10 p-4 text-xs leading-relaxed text-cloud/90">
+        Tambah domain lalu jalankan <b>Setup Cloudflare</b> untuk otomatis
+        mengaktifkan Email Routing (MX + catch-all → worker) bila domainnya ada
+        di akun Cloudflare kamu. Untuk domain di luar Cloudflare, arahkan MX
+        sesuai instruksi di halaman{" "}
+        <a href="/domains" target="_blank" className="text-teal hover:underline">
+          /domains
+        </a>{" "}
+        lalu klik <b>Cek MX</b>. Hanya domain berstatus aktif yang tampil di
+        pemilih alamat.
       </div>
 
       <div className="mb-5 flex gap-2">
@@ -246,14 +299,15 @@ function DomainsTab({ flash }) {
           value={val}
           onChange={(e) => setVal(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && add()}
-          placeholder="mis. mail.domainku.com"
+          placeholder="mis. domainku.com"
           className="flex-1 rounded-2xl border border-edge bg-ink/60 px-4 py-3 font-mono text-sm text-cloud outline-none focus:border-indigo/60"
         />
         <button
           onClick={add}
-          className="btn-sheen rounded-2xl bg-gradient-to-r from-teal via-indigo to-violet px-5 py-3 text-sm font-semibold text-ink active:scale-[0.97]"
+          disabled={adding}
+          className="btn-sheen rounded-2xl bg-gradient-to-r from-teal via-indigo to-violet px-5 py-3 text-sm font-semibold text-ink active:scale-[0.97] disabled:opacity-60"
         >
-          Tambah
+          {adding ? "Menambah…" : "Tambah"}
         </button>
       </div>
 
@@ -263,23 +317,82 @@ function DomainsTab({ flash }) {
         <p className="text-sm text-mist">Belum ada domain.</p>
       ) : (
         <ul className="space-y-2">
-          {list.map((d) => (
-            <li
-              key={d}
-              className="flex items-center justify-between rounded-2xl border border-edge bg-panel/70 px-4 py-3"
-            >
-              <span className="font-mono text-sm text-cloud">@{d}</span>
-              <button
-                onClick={() => remove(d)}
-                className="rounded-lg px-3 py-1.5 text-xs text-mist transition hover:bg-red/10 hover:text-red"
+          {list.map((row) => {
+            const d = typeof row === "string" ? row : row.domain;
+            const active = row.verified ?? true;
+            const working = busy === d;
+            return (
+              <li
+                key={d}
+                className="rounded-2xl border border-edge bg-panel/70 px-4 py-3"
               >
-                Hapus
-              </button>
-            </li>
-          ))}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <StatusDot active={active} />
+                    <span className="font-mono text-sm text-cloud">@{d}</span>
+                    {row.cf_configured && (
+                      <span className="rounded-md bg-teal/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-teal">
+                        Cloudflare
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => configure(d)}
+                      disabled={working}
+                      className="rounded-lg border border-edge px-2.5 py-1.5 text-xs text-cloud transition hover:border-teal/50 hover:text-teal disabled:opacity-50"
+                    >
+                      {working ? "…" : "Setup Cloudflare"}
+                    </button>
+                    <button
+                      onClick={() => checkMx(d)}
+                      disabled={working}
+                      className="rounded-lg border border-edge px-2.5 py-1.5 text-xs text-mist transition hover:border-indigo/50 hover:text-cloud disabled:opacity-50"
+                    >
+                      Cek MX
+                    </button>
+                    <button
+                      onClick={() => remove(d)}
+                      className="rounded-lg px-2.5 py-1.5 text-xs text-mist transition hover:bg-red/10 hover:text-red"
+                    >
+                      Hapus
+                    </button>
+                  </div>
+                </div>
+                {row.mx_found ? (
+                  <p className="mt-1.5 font-mono text-[11px] text-mist">
+                    MX: {row.mx_found}
+                  </p>
+                ) : (
+                  <p className="mt-1.5 text-[11px] text-mist">
+                    {active ? "Aktif" : "Menunggu MX diarahkan ke kita"}
+                  </p>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
+  );
+}
+
+function cfReason(data) {
+  const r = data.cf?.reason;
+  if (r === "no_token") return "Belum aktif — set CLOUDFLARE_API_TOKEN untuk auto-setup";
+  if (r === "not_a_zone") return "Domain tidak ada di akun Cloudflare kamu";
+  if (r === "error") return data.cf?.error || "Gagal setup Cloudflare";
+  return "MX belum mengarah ke kita";
+}
+
+function StatusDot({ active }) {
+  return (
+    <span
+      className={
+        "inline-block h-2 w-2 rounded-full " + (active ? "bg-teal" : "bg-signal")
+      }
+      title={active ? "Aktif" : "Menunggu verifikasi"}
+    />
   );
 }
 

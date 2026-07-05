@@ -205,7 +205,15 @@ export default function TmailApp({ initialAddress = "" }) {
             Alamat sekali pakai kamu
           </div>
 
-          <div className="mt-4 flex items-center rounded-2xl border border-edge bg-ink/60 px-4 py-3.5">
+          {/* Whole box is click-to-copy */}
+          <button
+            type="button"
+            onClick={onCopy}
+            disabled={!address}
+            aria-label="Salin alamat"
+            title="Klik untuk menyalin"
+            className="group mt-4 flex w-full items-center rounded-2xl border border-edge bg-ink/60 px-4 py-3.5 text-left transition-all duration-200 hover:border-indigo/50 hover:bg-ink/80 active:scale-[0.99] disabled:cursor-default disabled:hover:border-edge disabled:hover:bg-ink/60"
+          >
             <span className="min-w-0 flex-1 truncate font-mono text-base text-cloud sm:text-lg">
               {address ? (
                 <>
@@ -216,14 +224,19 @@ export default function TmailApp({ initialAddress = "" }) {
                 <span className="text-mist">menyiapkan…</span>
               )}
             </span>
-            <button
-              onClick={onCopy}
-              aria-label="Salin alamat"
-              className="ml-2 shrink-0 rounded-lg p-2 text-mist transition hover:bg-edge hover:text-cloud active:scale-90"
+            <span
+              aria-hidden
+              className="ml-3 hidden shrink-0 items-center gap-1.5 rounded-lg border border-edge bg-panel/70 px-2 py-1 font-mono text-[11px] text-mist transition group-hover:border-indigo/40 group-hover:text-cloud sm:flex"
+            >
+              Salin
+            </span>
+            <span
+              aria-hidden
+              className="ml-2 shrink-0 rounded-lg p-2 text-mist transition group-hover:bg-edge group-hover:text-cloud"
             >
               <CopyGlyph />
-            </button>
-          </div>
+            </span>
+          </button>
 
           {/* Primary actions */}
           <div className="mt-3 grid grid-cols-3 gap-2">
@@ -257,6 +270,17 @@ export default function TmailApp({ initialAddress = "" }) {
               ))}
             </div>
           )}
+
+          <a
+            href="/domains"
+            className="mt-4 flex items-center justify-between rounded-2xl border border-dashed border-edge bg-ink/40 px-4 py-3 text-sm transition-all duration-200 hover:border-teal/50 hover:bg-ink/70"
+          >
+            <span className="flex items-center gap-2 text-mist">
+              <GlobeGlyph />
+              Punya domain sendiri? Pakai di sini
+            </span>
+            <span className="font-mono text-xs text-teal">→</span>
+          </a>
         </section>
 
         {/* Inbox */}
@@ -496,14 +520,14 @@ function Reader({ m, onClose, onDelete }) {
   }, [m]);
 
   return (
-    <div className="fixed inset-0 z-40">
+    <div className="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-6">
       <button
         aria-label="Tutup"
         onClick={onClose}
         className="absolute inset-0 bg-black/60 backdrop-blur-sm"
       />
       <div
-        className="absolute inset-x-0 bottom-0 top-14 mx-auto flex w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-edge bg-panel sm:inset-y-0 sm:right-0 sm:left-auto sm:top-0 sm:max-w-md sm:rounded-l-3xl sm:rounded-tr-none"
+        className="relative flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-edge bg-panel shadow-2xl shadow-black/50"
         style={{ animation: "riseIn .3s cubic-bezier(.2,.7,.2,1) both" }}
       >
         <div className="flex items-center gap-3 border-b border-edge p-4">
@@ -534,12 +558,12 @@ function Reader({ m, onClose, onDelete }) {
             ke {m.to_address} · {formatFull(m.received_at)}
           </p>
         </div>
-        <div className="flex-1 overflow-hidden bg-white">
+        <div className="min-h-[52vh] flex-1 overflow-hidden bg-white">
           <iframe
             title="Isi pesan"
             sandbox="allow-popups allow-popups-to-escape-sandbox"
             srcDoc={doc}
-            className="h-full w-full"
+            className="h-full min-h-[52vh] w-full"
           />
         </div>
       </div>
@@ -750,6 +774,14 @@ function BackGlyph() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
       <path d="M14 6l-6 6 6 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+function GlobeGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+      <circle cx="12" cy="12" r="8.5" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M3.5 12h17M12 3.5c2.5 2.4 2.5 14.6 0 17M12 3.5c-2.5 2.4-2.5 14.6 0 17" stroke="currentColor" strokeWidth="1.6" />
     </svg>
   );
 }
